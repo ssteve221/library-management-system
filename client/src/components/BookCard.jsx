@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useReadingList } from '../context/ReadingListContext.jsx';
 
 function coverHue(book) {
   const seed = book.genre?.id ?? book.id ?? 1;
@@ -6,6 +7,8 @@ function coverHue(book) {
 }
 
 export default function BookCard({ book }) {
+  const { addBook, isInReadingList } = useReadingList();
+  const saved = isInReadingList(book.id);
   const genreName = book.genre?.name ?? 'Uncategorized';
 
   return (
@@ -42,6 +45,18 @@ export default function BookCard({ book }) {
           <span className="book-card__cta">View details →</span>
         </div>
       </Link>
+
+      <div className="book-card__footer">
+        <button
+          type="button"
+          className={`book-card__add${saved ? ' book-card__add--saved' : ''}`}
+          onClick={() => addBook(book)}
+          disabled={saved}
+          aria-pressed={saved}
+        >
+          {saved ? 'Saved to reading list ✓' : '+ Add to reading list'}
+        </button>
+      </div>
     </article>
   );
 }

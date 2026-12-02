@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { API_URL, readErrorMessage } from '../api.js';
+import { useReadingList } from '../context/ReadingListContext.jsx';
 
 function DetailSkeleton() {
   return (
@@ -48,10 +49,12 @@ function Reviews({ reviews }) {
 
 export default function BookDetail() {
   const { id } = useParams();
+  const { addBook, isInReadingList } = useReadingList();
   const [book, setBook] = useState(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [retryToken, setRetryToken] = useState(0);
+  const saved = book ? isInReadingList(book.id) : false;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -159,6 +162,21 @@ export default function BookDetail() {
                   ? `${book.totalCopies} ${book.totalCopies === 1 ? 'copy' : 'copies'} available in the library.`
                   : 'All copies are currently checked out.'}
               </p>
+
+              <div className="detail__actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => addBook(book)}
+                  disabled={saved}
+                  aria-pressed={saved}
+                >
+                  {saved ? 'Saved to reading list ✓' : '+ Add to reading list'}
+                </button>
+                <Link className="button button--ghost" to="/reading-list">
+                  Open reading list
+                </Link>
+              </div>
             </div>
           </article>
 

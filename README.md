@@ -71,6 +71,10 @@ The React + Vite client lives in [`client/`](client/). It provides:
 - a genre filter and debounced title/author search
 - a sort control for title or author
 - a book detail page with full metadata and reviews
+- a persisted reading list with a live navbar count, plus per-account merge on login
+- login and register pages wired to the API, storing the JWT in `localStorage`
+- protected routes for the reading list (borrow requests) and space booking
+- a controlled space booking form with space, date and start/end time fields
 
 ```bash
 cd client
@@ -79,5 +83,7 @@ npm run dev   # http://localhost:5173
 ```
 
 `client/.env` sets `VITE_API_URL` to the NestJS backend (`http://localhost:3000` by default) and CORS is already enabled on the API. Run the API before starting the client.
+
+Route map: `/` catalog, `/books/:id` detail, `/login`, `/register`, `/reading-list` (protected), `/space-booking` (protected). Guest reading-list entries live under `library-reading-list`; on login they are merged into `library-reading-list:<email>` and the guest copy is cleared. Borrow requests and space bookings are saved per account in `localStorage`, since the API does not expose those endpoints yet.
 
 See [`api/README.md`](api/README.md) for the full endpoint list, setup and test instructions.
