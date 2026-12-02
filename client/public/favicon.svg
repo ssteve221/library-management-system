@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Library catalog">
+  <rect width="64" height="64" rx="14" fill="#1d2733" />
+  <path d="M16 15h20a7 7 0 0 1 7 7v27H23a7 7 0 0 1-7-7V15Z" fill="#fbbf24" />
+  <path d="M23 15v34" stroke="#b45309" stroke-width="3" />
+  <path d="M29 24h9M29 31h9M29 38h6" stroke="#1d2733" stroke-width="2.5" stroke-linecap="round" />
+</svg>

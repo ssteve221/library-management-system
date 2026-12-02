@@ -3,6 +3,7 @@
 A NestJS + Prisma + PostgreSQL API for a library's book catalog.
 
 - [`api/`](api/) — the NestJS application, Prisma schema, migrations and seed script
+- [`client/`](client/) — the React + Vite catalog UI (browse, search, genre filter, book details)
 - [`api/prisma/schema.prisma`](api/prisma/schema.prisma) — `Role`, `User`, `Genre`, `Book` and `Review`
 - [`api/prisma/seed.ts`](api/prisma/seed.ts) — seed data for 5 genres, 20 books, 3 users and 5 reviews
 
@@ -61,5 +62,22 @@ npm run start:dev
 ```
 
 The seeded librarian account is `ada@example.com` / `password123`. Log in through `POST /auth/login` and send the returned token as a bearer token for book and genre mutations. A Postman collection for every endpoint is in [`docs/postman_collection.json`](docs/postman_collection.json).
+
+## Client
+
+The React + Vite client lives in [`client/`](client/). It provides:
+
+- a responsive book grid with skeleton loading, error and empty states
+- a genre filter and debounced title/author search
+- a sort control for title or author
+- a book detail page with full metadata and reviews
+
+```bash
+cd client
+npm install
+npm run dev   # http://localhost:5173
+```
+
+`client/.env` sets `VITE_API_URL` to the NestJS backend (`http://localhost:3000` by default) and CORS is already enabled on the API. Run the API before starting the client.
 
 See [`api/README.md`](api/README.md) for the full endpoint list, setup and test instructions.
