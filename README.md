@@ -1,0 +1,63 @@
+# Library Management System
+
+A NestJS + Prisma + PostgreSQL API for a library's book catalog.
+
+- [`api/`](api/) — the NestJS application, Prisma schema, migrations and seed script
+- [`api/prisma/schema.prisma`](api/prisma/schema.prisma) — `Role`, `User`, `Genre`, `Book` and `Review`
+- [`api/prisma/seed.ts`](api/prisma/seed.ts) — seed data for 5 genres, 20 books, 3 users and 5 reviews
+
+## Schema Decisions
+
+The data layer models `User` (with a `Role` enum of `PATRON` / `LIBRARIAN`), `Genre`, `Book`, and a stretch `Review` model. The details are in [`api/README.md`](api/README.md#schema-decisions); this section covers the key choice: **why `Book` references `Genre` instead of embedding it.**
+
+`Book` has a `genreId` foreign key and a `genre` relation, while `Genre` has the inverse `books` relation:
+
+```prisma
+model Genre {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  description String?
+  books       Book[]
+}
+
+model Book {
+  id              Int      @id @default(autoincrement())
+  title           String
+  author          String
+  isbn            String   @unique
+  publishedYear   Int?
+  copiesAvailable Int      @default(1)
+  genreId         Int
+  genre           Genre    @relation(fields: [genreId], references: [id])
+  reviews         Review[]
+
+  @@index([genreId])
+}
+```
+
+Reasons for the reference over an embedded genre:
+
+1. **One source of truth.** A genre exists once and is shared by every book in it. Renaming "Science Fiction" or editing its description is a single row update. An embedded genre would be copied into every book, so a rename becomes a bulk update and copies can drift.
+2. **Referential integrity.** PostgreSQL enforces that `genreId` points at an existing genre. An embedded string accepts any typo ("Sci-Fi", "sci fi", "Science-Fiction") with nothing to reject it.
+3. **Efficient queries.** Listing a genre's books, counting books per genre, or rendering a genre menu is a relation query/join, and `@@index([genreId])` keeps it fast. Embedded strings would require scanning and matching text.
+4. **It is genuinely one-to-many.** Many books belong to one genre. A foreign key expresses that relationship directly and normalizes the data; embedding is the document-store pattern that duplicates shared data.
+
+Unique constraints (`Genre.name`, `Book.isbn`, `User.email`) prevent duplicate genres, editions and accounts, and `@@unique([bookId, userId])` allows at most one review per user per book. The seed script uses `upsert`, so it can be run repeatedly without creating duplicates.
+
+### Prisma vs. a document database
+
+Prisma makes relationships explicit: both sides of every relation, the foreign key, and the migration are declared up front, and PostgreSQL then enforces them. In a document database I would embed genre data or store raw IDs and rely on application code to keep copies consistent; the trade-off is a looser schema that accepts inconsistent documents. Prisma's generated client also provides typed `include`/`where` queries and compile-time checked relations, whereas document queries tend to be shaped and validated at runtime.
+
+## Getting started
+
+```bash
+cd api
+cp .env.example .env   # put your hosted PostgreSQL connection string in DATABASE_URL
+npm install
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run start:dev
+```
+
+See [`api/README.md`](api/README.md) for full setup and test instructions.
