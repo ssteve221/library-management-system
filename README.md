@@ -26,7 +26,7 @@ model Book {
   author          String
   isbn            String   @unique
   publishedYear   Int?
-  copiesAvailable Int      @default(1)
+  totalCopies     Int      @default(1)
   genreId         Int
   genre           Genre    @relation(fields: [genreId], references: [id])
   reviews         Review[]
@@ -52,7 +52,7 @@ Prisma makes relationships explicit: both sides of every relation, the foreign k
 
 ```bash
 cd api
-cp .env.example .env   # put your hosted PostgreSQL connection string in DATABASE_URL
+cp .env.example .env   # set DATABASE_URL and JWT_SECRET
 npm install
 npm run db:generate
 npm run db:migrate
@@ -60,4 +60,6 @@ npm run db:seed
 npm run start:dev
 ```
 
-See [`api/README.md`](api/README.md) for full setup and test instructions.
+The seeded librarian account is `ada@example.com` / `password123`. Log in through `POST /auth/login` and send the returned token as a bearer token for book and genre mutations. A Postman collection for every endpoint is in [`docs/postman_collection.json`](docs/postman_collection.json).
+
+See [`api/README.md`](api/README.md) for the full endpoint list, setup and test instructions.

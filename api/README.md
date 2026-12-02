@@ -62,7 +62,28 @@ $ npm run db:migrate    # creates prisma/migrations and applies them
 $ npm run db:seed       # inserts 5 genres, 20 books, 3 users and reviews
 ```
 
-`prisma db seed` runs `prisma/seed.ts` through `tsx`, as configured in `prisma.config.ts`. The seed is idempotent: it uses `upsert` on unique fields, so running it again updates the same rows instead of creating duplicates. In production, apply committed migrations with `npm run db:deploy`.
+`prisma db seed` runs `prisma/seed.ts` through `tsx`, as configured in `prisma.config.ts`. The seed is idempotent: it uses `upsert` on unique fields, so running it again updates the same rows instead of creating duplicates. In production, apply committed migrations with `npm run db:deploy`. Seeded accounts all use the password `password123`: `ada@example.com` is a `LIBRARIAN`, while `grace@example.com` and `alan@example.com` are `PATRON`s.
+
+## API
+
+All routes are served from `PORT` (default `3000`). Auth routes are public; book and genre mutations require `Authorization: Bearer <access_token>` from a `LIBRARIAN`, while reads are public.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | Public | Create a `PATRON` account and return a JWT. |
+| POST | `/auth/login` | Public | Verify email/password and return a JWT. |
+| GET | `/genres` | Public | List genres with book counts. |
+| GET | `/genres/:id` | Public | Get one genre and its books. |
+| POST | `/genres` | Librarian | Create a genre. |
+| PATCH | `/genres/:id` | Librarian | Update a genre. |
+| DELETE | `/genres/:id` | Librarian | Delete an empty genre (409 if it still has books). |
+| GET | `/books` | Public | List books with `?genreId=&search=&page=&limit=` filters and pagination. |
+| GET | `/books/:id` | Public | Get one book with its genre and reviews. |
+| POST | `/books` | Librarian | Create a book. |
+| PATCH | `/books/:id` | Librarian | Update a book. |
+| DELETE | `/books/:id` | Librarian | Delete a book and its reviews. |
+
+`JWT_SECRET` signs and verifies tokens; set it in `.env` (see `.env.example`) and keep it out of version control. Passwords are hashed with bcrypt before they are stored. A ready-to-run Postman collection covering every endpoint lives at [`../docs/postman_collection.json`](../docs/postman_collection.json); run **Login** first so the collection captures the token.
 
 ## Project setup
 
