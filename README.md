@@ -4,12 +4,12 @@ A NestJS + Prisma + PostgreSQL API for a library's book catalog.
 
 - [`api/`](api/) — the NestJS application, Prisma schema, migrations and seed script
 - [`client/`](client/) — the React + Vite catalog UI (browse, search, genre filter, book details)
-- [`api/prisma/schema.prisma`](api/prisma/schema.prisma) — `Role`, `User`, `Genre`, `Book` and `Review`
-- [`api/prisma/seed.ts`](api/prisma/seed.ts) — seed data for 5 genres, 20 books, 3 users and 5 reviews
+- [`api/prisma/schema.prisma`](api/prisma/schema.prisma) — `Role`, `BorrowStatus`, `BookingStatus`, `User`, `Genre`, `Book`, `Review`, `BorrowRequest`, `Space` and `Booking`
+- [`api/prisma/seed.ts`](api/prisma/seed.ts) — seed data for 5 genres, 20 books, 3 users, 5 reviews and 5 spaces
 
 ## Schema Decisions
 
-The data layer models `User` (with a `Role` enum of `PATRON` / `LIBRARIAN`), `Genre`, `Book`, and a stretch `Review` model. The details are in [`api/README.md`](api/README.md#schema-decisions); this section covers the key choice: **why `Book` references `Genre` instead of embedding it.**
+The data layer models `User` (with a `Role` enum of `PATRON` / `LIBRARIAN`), `Genre`, `Book`, and a stretch `Review` model. It also models borrowing and room reservations: `BorrowRequest` (with a `BorrowStatus` enum of `PENDING`, `APPROVED`, `REJECTED`, `RETURNED`) and `Space` / `Booking` (with a `BookingStatus` enum of `PENDING`, `CONFIRMED`, `CANCELLED`). The details are in [`api/README.md`](api/README.md#schema-decisions); this section covers the key choice: **why `Book` references `Genre` instead of embedding it.**
 
 `Book` has a `genreId` foreign key and a `genre` relation, while `Genre` has the inverse `books` relation:
 
@@ -75,6 +75,7 @@ The React + Vite client lives in [`client/`](client/). It provides:
 - login and register pages wired to the API, storing the JWT in `localStorage`
 - protected routes for the reading list (borrow requests) and space booking
 - a controlled space booking form with space, date and start/end time fields
+- librarian-only admin pages for managing borrow requests and space bookings
 
 ```bash
 cd client
@@ -84,6 +85,6 @@ npm run dev   # http://localhost:5173
 
 `client/.env` sets `VITE_API_URL` to the NestJS backend (`http://localhost:3000` by default) and CORS is already enabled on the API. Run the API before starting the client.
 
-Route map: `/` catalog, `/books/:id` detail, `/login`, `/register`, `/reading-list` (protected), `/space-booking` (protected). Guest reading-list entries live under `library-reading-list`; on login they are merged into `library-reading-list:<email>` and the guest copy is cleared. Borrow requests and space bookings are saved per account in `localStorage`, since the API does not expose those endpoints yet.
+Route map: `/` catalog, `/books/:id` detail, `/login`, `/register`, `/reading-list` (protected), `/space-booking` (protected), `/admin/borrow-requests` (librarian), `/admin/bookings` (librarian). Guest reading-list entries live under `library-reading-list`; on login they are merged into `library-reading-list:<email>` and the guest copy is cleared. Borrow requests and space bookings are stored by the API; the reading list itself stays in `localStorage` until a request is submitted.
 
 See [`api/README.md`](api/README.md) for the full endpoint list, setup and test instructions.

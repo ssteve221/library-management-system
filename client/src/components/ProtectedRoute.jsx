@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { getToken } from '../auth/session.js';
+import { getToken, getUser } from '../auth/session.js';
 
-export default function ProtectedRoute({ children }) {
+export default function ProtectedRoute({ children, roles }) {
   const location = useLocation();
 
   if (!getToken()) {
@@ -12,6 +12,14 @@ export default function ProtectedRoute({ children }) {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     );
+  }
+
+  if (roles?.length) {
+    const user = getUser();
+
+    if (!user || !roles.includes(user.role)) {
+      return <Navigate to="/" replace />;
+    }
   }
 
   return children ?? <Outlet />;

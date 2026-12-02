@@ -29,7 +29,7 @@ This API is the data layer for a library management system. It uses Prisma ORM a
 
 ## Schema Decisions
 
-The Prisma schema lives in [`prisma/schema.prisma`](prisma/schema.prisma) and defines five models: `User`, `Genre`, `Book`, `Review`, and the `Role` enum.
+The Prisma schema lives in [`prisma/schema.prisma`](prisma/schema.prisma) and defines seven models: `User`, `Genre`, `Book`, `Review`, `BorrowRequest`, `Space`, and `Booking`, plus the `Role`, `BorrowStatus`, and `BookingStatus` enums.
 
 **Book references Genre through `genreId` instead of embedding a genre name or object in the book row.** A genre is its own entity, so it gets a stable primary key, a unique `name`, and an optional `description`. `Book.genreId` is a foreign key with `genre` / `books` relations on both sides, which means:
 
@@ -41,6 +41,8 @@ The Prisma schema lives in [`prisma/schema.prisma`](prisma/schema.prisma) and de
 `Genre.name` is `@unique`, so genres cannot be duplicated, and `Book.isbn` is `@unique`, so the same edition cannot be inserted twice. The optional `publishedYear` reflects that older or unknown editions may not have a year.
 
 `User.role` uses the `Role` enum (`PATRON`, `LIBRARIAN`) so invalid roles cannot be stored. `Review` is the optional stretch relation: it links a `Book` and a `User` with a `rating` and optional `comment`, and `@@unique([bookId, userId])` allows at most one review per user per book. Reviews cascade conceptually from their parent records; the seed script upserts them by that composite key.
+
+`BorrowRequest` links a `User` and a `Book` through foreign keys and tracks `status`, `requestedAt`, optional `dueDate` and `returnedAt`, and a `fineAmount`. Approving a request without a due date sets one 14 days out; marking it `RETURNED` runs the pure `calculateFine` helper with a rate of `0.5` per started late day. `Space` and `Booking` model room reservations: a booking stores a date (`@db.Date`) and `HH:mm` start/end strings, and `@@index([spaceId, date])` backs the overlap lookup. The service runs a `findFirst` query for any non-cancelled booking that overlaps the requested window and throws `ConflictException` before creating a new one.
 
 **Prisma vs. a document database:** the biggest difference is that relationships are declared and enforced up front. In a document database I would embed genre names or keep `genreId` strings and join them in application code, trusting the app to keep copies consistent. Prisma required me to define both sides of each relation, choose the foreign keys, and run a migration, but in exchange PostgreSQL enforces the shape of the data and the generated client gives typed `include`/`where` queries for free. Schema changes also become explicit migration files rather than implicit variations in stored documents.
 
@@ -59,14 +61,14 @@ $ cp .env.example .env
 $ npm install
 $ npm run db:generate
 $ npm run db:migrate    # creates prisma/migrations and applies them
-$ npm run db:seed       # inserts 5 genres, 20 books, 3 users and reviews
+$ npm run db:seed       # inserts 5 genres, 20 books, 3 users, reviews and 5 spaces
 ```
 
 `prisma db seed` runs `prisma/seed.ts` through `tsx`, as configured in `prisma.config.ts`. The seed is idempotent: it uses `upsert` on unique fields, so running it again updates the same rows instead of creating duplicates. In production, apply committed migrations with `npm run db:deploy`. Seeded accounts all use the password `password123`: `ada@example.com` is a `LIBRARIAN`, while `grace@example.com` and `alan@example.com` are `PATRON`s.
 
 ## API
 
-All routes are served from `PORT` (default `3000`). Auth routes are public; book and genre mutations require `Authorization: Bearer <access_token>` from a `LIBRARIAN`, while reads are public.
+All routes are served from `PORT` (default `3000`). Auth, catalog and space reads are public; book and genre mutations require `Authorization: Bearer <access_token>` from a `LIBRARIAN`. Borrow requests and bookings require a signed-in user, while their admin list/update routes require the `LIBRARIAN` role.
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
@@ -82,6 +84,15 @@ All routes are served from `PORT` (default `3000`). Auth routes are public; book
 | POST | `/books` | Librarian | Create a book. |
 | PATCH | `/books/:id` | Librarian | Update a book. |
 | DELETE | `/books/:id` | Librarian | Delete a book and its reviews. |
+| POST | `/borrow-requests` | Signed in | Create a borrow request for a book. |
+| GET | `/borrow-requests/mine` | Signed in | List the current user's borrow requests. |
+| GET | `/borrow-requests` | Librarian | List all requests, with an optional `?status=` filter. |
+| PATCH | `/borrow-requests/:id` | Librarian | Update status; `RETURNED` calculates `fineAmount` from the due date. |
+| GET | `/spaces` | Public | List active bookable spaces. |
+| POST | `/bookings` | Signed in | Create a booking after a server-side overlap check (409 on conflict). |
+| GET | `/bookings/mine` | Signed in | List the current user's bookings. |
+| GET | `/bookings` | Librarian | List all bookings, with an optional `?status=` filter. |
+| PATCH | `/bookings/:id` | Librarian | Confirm or cancel a booking. |
 
 `JWT_SECRET` signs and verifies tokens; set it in `.env` (see `.env.example`) and keep it out of version control. Passwords are hashed with bcrypt before they are stored. A ready-to-run Postman collection covering every endpoint lives at [`../docs/postman_collection.json`](../docs/postman_collection.json); run **Login** first so the collection captures the token.
 
@@ -116,6 +127,8 @@ $ npm run test:e2e
 # test coverage
 $ npm run test:cov
 ```
+
+The Vitest suite includes `src/borrow-requests/fine-calculator.spec.ts`, which covers an on-time return (no charge) and a late return (daily charge).
 
 ## Deployment
 

@@ -37,6 +37,16 @@ export default function Navbar() {
           <NavLink to="/space-booking" className={navClass}>
             Book a space
           </NavLink>
+          {user?.role === 'LIBRARIAN' && (
+            <>
+              <NavLink to="/admin/borrow-requests" className={navClass}>
+                Requests
+              </NavLink>
+              <NavLink to="/admin/bookings" className={navClass}>
+                Bookings
+              </NavLink>
+            </>
+          )}
         </nav>
 
         <div className="navbar__auth">

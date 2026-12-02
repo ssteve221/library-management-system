@@ -1,56 +1,70 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { API_URL, readErrorMessage } from '../api.js';
+import { getToken } from '../auth/session.js';
 import { useReadingList } from '../context/ReadingListContext.jsx';
 import { useAuth } from '../hooks/useAuth.js';
-
-function requestStorageKey(email) {
-  return `library-borrow-requests:${email ?? 'guest'}`;
-}
-
-function loadRequests(key) {
-  try {
-    const stored = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(stored) ? stored : [];
-  } catch {
-    return [];
-  }
-}
 
 export default function ReadingListPage() {
   const { books, count, removeBook, clearList } = useReadingList();
   const { user } = useAuth();
-  const requestKey = requestStorageKey(user?.email);
-  const [requests, setRequests] = useState(() => loadRequests(requestKey));
+  const [requests, setRequests] = useState([]);
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [submittingId, setSubmittingId] = useState(null);
 
   useEffect(() => {
-    setRequests(loadRequests(requestKey));
-    setMessage('');
-  }, [requestKey]);
+    const controller = new AbortController();
 
-  function requestBorrow(book) {
-    if (requests.some((request) => String(request.bookId) === String(book.id))) {
-      return;
+    async function loadRequests() {
+      try {
+        const response = await fetch(`${API_URL}/borrow-requests/mine`, {
+          headers: { Authorization: `Bearer ${getToken()}` },
+          signal: controller.signal,
+        });
+
+        if (response.ok) {
+          setRequests(await response.json());
+        }
+      } catch (requestError) {
+        if (requestError.name !== 'AbortError') {
+          setError('Could not load your borrow requests.');
+        }
+      }
     }
 
-    const nextRequests = [
-      ...requests,
-      {
-        bookId: book.id,
-        title: book.title,
-        requestedAt: new Date().toISOString(),
-        status: 'PENDING',
-      },
-    ];
+    loadRequests();
+
+    return () => controller.abort();
+  }, [user?.email]);
+
+  async function requestBorrow(book) {
+    setError('');
+    setMessage('');
+    setSubmittingId(book.id);
 
     try {
-      localStorage.setItem(requestKey, JSON.stringify(nextRequests));
-    } catch {
-      // Keep the in-memory request even if persistence fails.
-    }
+      const response = await fetch(`${API_URL}/borrow-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken()}`,
+        },
+        body: JSON.stringify({ bookId: book.id }),
+      });
 
-    setRequests(nextRequests);
-    setMessage(`Borrow request for “${book.title}” submitted.`);
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, 'Could not submit the borrow request.'));
+      }
+
+      const created = await response.json();
+      setRequests((current) => [created, ...current]);
+      setMessage(`Borrow request for “${book.title}” submitted.`);
+    } catch (requestError) {
+      setError(requestError.message || 'Could not submit the borrow request.');
+    } finally {
+      setSubmittingId(null);
+    }
   }
 
   function handleClear() {
@@ -81,6 +95,12 @@ export default function ReadingListPage() {
         </p>
       )}
 
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+
       {count === 0 ? (
         <div className="state state--empty">
           <span className="state__eyebrow">Nothing saved</span>
@@ -93,9 +113,13 @@ export default function ReadingListPage() {
       ) : (
         <ul className="reading-list">
           {books.map((book) => {
-            const requested = requests.some(
-              (request) => String(request.bookId) === String(book.id),
+            const request = requests.find(
+              (item) =>
+                String(item.bookId) === String(book.id) &&
+                (item.status === 'PENDING' || item.status === 'APPROVED'),
             );
+            const requested = Boolean(request);
+            const submitting = String(submittingId) === String(book.id);
 
             return (
               <li key={book.id} className="reading-item">
@@ -115,6 +139,7 @@ export default function ReadingListPage() {
                   <div className="reading-item__meta">
                     <span className="badge">{book.genre?.name ?? 'Uncategorized'}</span>
                     {book.isbn && <span>ISBN {book.isbn}</span>}
+                    {request && <span className={`status status--${request.status.toLowerCase()}`}>{request.status}</span>}
                   </div>
                 </div>
 
@@ -123,9 +148,9 @@ export default function ReadingListPage() {
                     type="button"
                     className="button button--small"
                     onClick={() => requestBorrow(book)}
-                    disabled={requested}
+                    disabled={requested || submitting}
                   >
-                    {requested ? 'Requested ✓' : 'Request borrow'}
+                    {requested ? `Requested · ${request.status}` : submitting ? 'Requesting…' : 'Request borrow'}
                   </button>
                   <button
                     type="button"

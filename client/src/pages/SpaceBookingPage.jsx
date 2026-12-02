@@ -1,42 +1,64 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { API_URL, readErrorMessage } from '../api.js';
+import { getToken } from '../auth/session.js';
 import { useAuth } from '../hooks/useAuth.js';
-
-const SPACES = [
-  { value: 'study-room-a', label: 'Study Room A', capacity: 4 },
-  { value: 'study-room-b', label: 'Study Room B', capacity: 4 },
-  { value: 'meeting-room', label: 'Meeting Room', capacity: 8 },
-  { value: 'computer-lab', label: 'Computer Lab', capacity: 12 },
-  { value: 'quiet-pod', label: 'Quiet Pod', capacity: 1 },
-];
 
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function bookingStorageKey(email) {
-  return `library-space-bookings:${email ?? 'guest'}`;
-}
-
-function saveBooking(email, booking) {
-  try {
-    const key = bookingStorageKey(email);
-    const existing = JSON.parse(localStorage.getItem(key) ?? '[]');
-    localStorage.setItem(key, JSON.stringify([...existing, booking]));
-  } catch {
-    // The confirmation still works if storage is unavailable.
-  }
+function formatDate(value) {
+  return new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 export default function SpaceBookingPage() {
   const { user } = useAuth();
+  const [spaces, setSpaces] = useState([]);
+  const [spacesStatus, setSpacesStatus] = useState('loading');
+  const [spacesRetry, setSpacesRetry] = useState(0);
   const [form, setForm] = useState({
-    space: '',
+    spaceId: '',
     date: today(),
     startTime: '09:00',
     endTime: '10:00',
   });
   const [error, setError] = useState('');
+  const [status, setStatus] = useState('idle');
   const [confirmation, setConfirmation] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadSpaces() {
+      setSpacesStatus('loading');
+
+      try {
+        const response = await fetch(`${API_URL}/spaces`, { signal: controller.signal });
+
+        if (!response.ok) {
+          throw new Error(await readErrorMessage(response, 'Could not load spaces.'));
+        }
+
+        setSpaces(await response.json());
+        setSpacesStatus('success');
+      } catch (requestError) {
+        if (requestError.name === 'AbortError') {
+          return;
+        }
+
+        setSpacesStatus('error');
+      }
+    }
+
+    loadSpaces();
+
+    return () => controller.abort();
+  }, [spacesRetry]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -45,11 +67,11 @@ export default function SpaceBookingPage() {
     setConfirmation(null);
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError('');
 
-    if (!form.space) {
+    if (!form.spaceId) {
       setError('Choose a space to book.');
       return;
     }
@@ -74,24 +96,40 @@ export default function SpaceBookingPage() {
       return;
     }
 
-    const space = SPACES.find((item) => item.value === form.space);
-    const booking = {
-      id: globalThis.crypto?.randomUUID?.() ?? String(Date.now()),
-      space: form.space,
-      spaceLabel: space?.label ?? form.space,
-      date: form.date,
-      startTime: form.startTime,
-      endTime: form.endTime,
-      createdAt: new Date().toISOString(),
-    };
+    setStatus('submitting');
 
-    saveBooking(user?.email, booking);
-    setConfirmation(booking);
+    try {
+      const response = await fetch(`${API_URL}/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken()}`,
+        },
+        body: JSON.stringify({
+          spaceId: Number(form.spaceId),
+          date: form.date,
+          startTime: form.startTime,
+          endTime: form.endTime,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(response, 'That space could not be booked for that time.'),
+        );
+      }
+
+      setConfirmation(await response.json());
+      setStatus('idle');
+    } catch (requestError) {
+      setError(requestError.message || 'That space could not be booked for that time.');
+      setStatus('error');
+    }
   }
 
   function bookAnother() {
     setConfirmation(null);
-    setForm((current) => ({ ...current, space: '' }));
+    setForm((current) => ({ ...current, spaceId: '' }));
   }
 
   return (
@@ -121,18 +159,12 @@ export default function SpaceBookingPage() {
                 ✓
               </span>
               <div>
-                <h3>{confirmation.spaceLabel} requested</h3>
+                <h3>{confirmation.space?.name ?? 'Space'} requested</h3>
                 <p>
-                  {new Date(`${confirmation.date}T00:00:00`).toLocaleDateString(undefined, {
-                    weekday: 'long',
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
-                  , {confirmation.startTime}–{confirmation.endTime}
+                  {formatDate(confirmation.date)}, {confirmation.startTime}–{confirmation.endTime}
                 </p>
                 <p className="confirmation__note">
-                  Your booking reference is <code>{confirmation.id.slice(0, 8)}</code>.
+                  Your booking reference is <code>{String(confirmation.id).slice(0, 8)}</code>.
                 </p>
               </div>
               <button type="button" className="button button--ghost button--small" onClick={bookAnother}>
@@ -145,19 +177,35 @@ export default function SpaceBookingPage() {
                 <span>Space</span>
                 <select
                   id="booking-space"
-                  name="space"
+                  name="spaceId"
                   required
-                  value={form.space}
+                  value={form.spaceId}
                   onChange={handleChange}
+                  disabled={spacesStatus === 'loading'}
                 >
-                  <option value="">Choose a space…</option>
-                  {SPACES.map((space) => (
-                    <option key={space.value} value={space.value}>
-                      {space.label} · seats {space.capacity}
+                  <option value="">
+                    {spacesStatus === 'loading' ? 'Loading spaces…' : 'Choose a space…'}
+                  </option>
+                  {spaces.map((space) => (
+                    <option key={space.id} value={space.id}>
+                      {space.name} · seats {space.capacity}
                     </option>
                   ))}
                 </select>
               </label>
+
+              {spacesStatus === 'error' && (
+                <p className="inline-note" role="status">
+                  Spaces could not be loaded.{' '}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setSpacesRetry((token) => token + 1)}
+                  >
+                    Try again
+                  </button>
+                </p>
+              )}
 
               <label className="field" htmlFor="booking-date">
                 <span>Date</span>
@@ -200,8 +248,8 @@ export default function SpaceBookingPage() {
                 </label>
               </div>
 
-              <button type="submit" className="button">
-                Request booking
+              <button type="submit" className="button" disabled={status === 'submitting'}>
+                {status === 'submitting' ? 'Requesting…' : 'Request booking'}
               </button>
             </form>
           )}
@@ -210,9 +258,9 @@ export default function SpaceBookingPage() {
         <aside className="panel panel--muted" aria-labelledby="booking-info-heading">
           <h2 id="booking-info-heading">Good to know</h2>
           <ul className="check-list">
-            <li>Bookings can be made up to 14 days in advance.</li>
-            <li>Rooms are held for 15 minutes after the start time.</li>
-            <li>Please cancel at least one hour before your slot.</li>
+            <li>Pick any date from today onwards.</li>
+            <li>Requests start as pending until library staff confirm them.</li>
+            <li>A space can only be booked by one reader at a time.</li>
             <li>Quiet Pods are limited to one person.</li>
           </ul>
         </aside>

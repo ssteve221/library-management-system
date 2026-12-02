@@ -59,6 +59,14 @@ const reviews = [
   { bookIsbn: '9780062316097', userEmail: 'grace@example.com', rating: 3, comment: 'Broad rather than deep.' },
 ] as const;
 
+const spaces = [
+  { name: 'Study Room A', description: 'A quiet room for small group study.', capacity: 4 },
+  { name: 'Study Room B', description: 'A quiet room with a whiteboard.', capacity: 4 },
+  { name: 'Meeting Room', description: 'A larger room for meetings and workshops.', capacity: 8 },
+  { name: 'Computer Lab', description: 'Workstations with library software and internet access.', capacity: 12 },
+  { name: 'Quiet Pod', description: 'A single-person booth for focused work.', capacity: 1 },
+] as const;
+
 async function main() {
   const genreByName = new Map<string, number>();
 
@@ -115,15 +123,24 @@ async function main() {
     });
   }
 
-  const [genreCount, bookCount, userCount, reviewCount] = await Promise.all([
+  for (const space of spaces) {
+    await prisma.space.upsert({
+      where: { name: space.name },
+      update: { description: space.description, capacity: space.capacity, isActive: true },
+      create: space,
+    });
+  }
+
+  const [genreCount, bookCount, userCount, reviewCount, spaceCount] = await Promise.all([
     prisma.genre.count(),
     prisma.book.count(),
     prisma.user.count(),
     prisma.review.count(),
+    prisma.space.count(),
   ]);
 
   console.log(
-    `Seed complete: ${genreCount} genres, ${bookCount} books, ${userCount} users, ${reviewCount} reviews.`,
+    `Seed complete: ${genreCount} genres, ${bookCount} books, ${userCount} users, ${reviewCount} reviews, ${spaceCount} spaces.`,
   );
 }
 
